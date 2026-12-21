@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ohana TPV</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,sans-serif}body{margin:0;background:#f4f6f8;color:#17212b}
+header{background:#0f7a5c;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header b{font-size:20px}nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{background:rgba(255,255,255,.15);color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+nav button.on{background:#fff;color:#0f7a5c;font-weight:700}
+main{padding:14px;max-width:1200px;margin:auto}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 1px 4px #0002}.prod{cursor:pointer}.prod:hover{outline:2px solid #0f7a5c}
+button.act{background:#0f7a5c;color:#fff;border:0;padding:10px 14px;border-radius:8px;cursor:pointer;font-weight:600}
+button.sec{background:#e7edf0;border:0;padding:9px 12px;border-radius:8px;cursor:pointer}
+input,select{padding:9px;border:1px solid #ccd;border-radius:8px;margin:3px}
+table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:8px;border-bottom:1px solid #e5e9ec;text-align:left}
+.flex{display:flex;gap:14px;flex-wrap:wrap}.grow{flex:1;min-width:280px}.muted{color:#678}.right{text-align:right}
+</style></head><body>
+<header><b>🌺 Ohana TPV</b><nav id="nav"></nav><span id="emp" style="margin-left:auto"></span></header>
+<main id="app"></main>
+<script>
+const DBK='ohana_tpv_db_v1';
+let db=JSON.parse(localStorage.getItem(DBK)||'null')||{products:[],sales:[],customers:[],employees:[{name:'Admin',pin:'1234',role:'Administrador'}],folio:1,settings:{business:'Ohana',currency:'$'}};
+let view='cobrar',cart=[],employee=db.employees[0];
+const save=()=>localStorage.setItem(DBK,JSON.stringify(db));
+const money=n=>db.settings.currency+Number(n||0).toFixed(2);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const views=[['cobrar','Cobrar'],['inventario','Inventario'],['ventas','Ventas'],['clientes','Clientes'],['empleados','Empleados'],['reportes','Reportes'],['datos','Datos / Excel']];
+function nav(){document.getElementById('nav').innerHTML=views.map(v=>`<button class="${view===v[0]?'on':''}" onclick="go('${v[0]}')">${v[1]}</button>`).join('');
+document.getElementById('emp').textContent=employee?('👤 '+employee.name):''}
+function go(v){view=v;render()}
+function render(){nav();({cobrar,inventario,ventas,clientes,empleados,reportes,datos}[view])()}
+function cobrar(){const q=(document.getElementById('q')?.value||'').toLowerCase();
+const ps=db.products.filter(p=>!q||(p.name+' '+p.sku+' '+p.barcode).toLowerCase().includes(q));
+const total=cart.reduce((a,i)=>a+i.price*i.qty,0);
+app.innerHTML=`<div class="flex"><div class="grow"><input id="q" placeholder="Buscar nombre, SKU o código de barras" value="${esc(q)}" oninput="cobrar()" style="width:100%">
+<div class="grid" style="margin-top:10px">${ps.map(p=>`<div class="card prod" onclick="add(${p.id})"><b>${esc(p.name)}</b><br>${money(p.price)}<br><span class="muted">Stock: ${p.stock}</span></div>`).join('')||'<p class="muted">Sin productos. Agrégalos en Inventario.</p>'}</div></div>
+<div class="card" style="width:320px"><h3>Ticket</h3>${cart.map((i,x)=>`<div>${esc(i.name)} × ${i.qty} <span style="float:right">${money(i.price*i.qty)}</span><br><button class="sec" onclick="chg(${x},-1)">−</button> <button class="sec" onclick="chg(${x},1)">+</button> <button class="sec" onclick="cart.splice(${x},1);cobrar()">✕</button></div><hr>`).join('')||'<p class="muted">Vacío</p>'}
+<h3>Total: ${money(total)}</h3><label>Pago <select id="pay"><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select></label><br>
+<input id="cash" type="number" placeholder="Recibido (efectivo)" style="width:100%"><p id="change"></p>
+<button class="act" style="width:100%" onclick="checkout()">Cobrar</button></div></div>`;
+document.getElementById('cash').oninput=e=>{const c=+e.target.value-total;document.getElementById('change').textContent=c>=0?'Cambio: '+money(c):''}}
+function add(id){const p=db.products.find(x=>x.id===id);const i=cart.find(x=>x.id===id);i?i.qty++:cart.push({id,name:p.name,price:+p.price,cost:+p.cost||0,qty:1});cobrar()}
+function chg(x,d){cart[x].qty+=d;if(cart[x].qty<1)cart.splice(x,1);cobrar()}
+function checkout(){if(!cart.length)return alert('Ticket vacío');const total=cart.reduce((a,i)=>a+i.price*i.qty,0);
+cart.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p)p.stock-=i.qty});
+db.sales.push({folio:db.folio++,date:new Date().toISOString(),employee:employee.name,payment:document.getElementById('pay').value,total,profit:cart.reduce((a,i)=>a+(i.price-i.cost)*i.qty,0),items:JSON.parse(JSON.stringify(cart))});
+cart=[];save();alert('Venta registrada. Folio '+(db.folio-1));cobrar()}
+function inventario(){app.innerHTML=`<h2>Inventario</h2><div class="card">
+<input id="n" placeholder="Nombre"><input id="sku" placeholder="SKU"><input id="bar" placeholder="Código barras"><input id="cat" placeholder="Categoría">
+<input id="pr" type="number" placeholder="Precio"><input id="co" type="number" placeholder="Costo"><input id="st" type="number" placeholder="Existencias">
+<button class="act" onclick="addProd()">Agregar</button></div><br>
+<table><tr><th>Producto</th><th>SKU</th><th>Categoría</th><th>Precio</th><th>Costo</th><th>Stock</th><th></th></tr>
+${db.products.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.sku)}</td><td>${esc(p.category)}</td><td>${money(p.price)}</td><td>${money(p.cost)}</td><td>${p.stock}${p.stock<=5?' ⚠️':''}</td><td><button class="sec" onclick="db.products=db.products.filter(x=>x.id!==${p.id});save();inventario()">Eliminar</button></td></tr>`).join('')}</table>`}
+function addProd(){const v=id=>document.getElementById(id).value;if(!v('n'))return alert('Falta nombre');
+db.products.push({id:Date.now(),name:v('n'),sku:v('sku'),barcode:v('bar'),category:v('cat'),price:+v('pr')||0,cost:+v('co')||0,stock:+v('st')||0});save();inventario()}
+function ventas(){app.innerHTML=`<h2>Ventas / Facturación</h2><table><tr><th>Folio</th><th>Fecha</th><th>Empleado</th><th>Pago</th><th>Total</th><th>Ganancia</th><th>Artículos</th></tr>
+${db.sales.slice().reverse().map(s=>`<tr><td>${s.folio}</td><td>${new Date(s.date).toLocaleString()}</td><td>${esc(s.employee)}</td><td>${esc(s.payment)}</td><td>${money(s.total)}</td><td>${money(s.profit)}</td><td>${s.items.reduce((a,i)=>a+i.qty,0)}</td></tr>`).join('')}</table>`}
+function clientes(){app.innerHTML=`<h2>Clientes</h2><div class="card"><input id="cn" placeholder="Nombre"><input id="cp" placeholder="Teléfono"><input id="ce" placeholder="Correo"><button class="act" onclick="addCust()">Agregar</button></div><br>
+<table><tr><th>Nombre</th><th>Teléfono</th><th>Correo</th></tr>${db.customers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td></tr>`).join('')}</table>`}
+function addCust(){const v=id=>document.getElementById(id).value;db.customers.push({name:v('cn'),phone:v('cp'),email:v('ce')});save();clientes()}
+function empleados(){app.innerHTML=`<h2>Empleados</h2><div class="card"><input id="en" placeholder="Nombre"><input id="ep" placeholder="PIN"><input id="er" placeholder="Rol"><button class="act" onclick="addEmp()">Agregar</button></div><br>
+<table><tr><th>Nombre</th><th>Rol</th><th></th></tr>${db.employees.map((e,x)=>`<tr><td>${esc(e.name)}</td><td>${esc(e.role)}</td><td><button class="sec" onclick="login(${x})">Entrar con PIN</button></td></tr>`).join('')}</table>`}
+function addEmp(){const v=id=>document.getElementById(id).value;db.employees.push({name:v('en'),pin:v('ep'),role:v('er')});save();empleados()}
+function login(x){const pin=prompt('PIN de '+db.employees[x].name);if(pin===db.employees[x].pin){employee=db.employees[x];render()}else alert('PIN incorrecto')}
+function reportes(){const tot=db.sales.reduce((a,s)=>a+s.total,0),pro=db.sales.reduce((a,s)=>a+s.profit,0);
+const byDay={},byPay={},top={};db.sales.forEach(s=>{const d=s.date.slice(0,10);byDay[d]=(byDay[d]||0)+s.total;byPay[s.payment]=(byPay[s.payment]||0)+s.total;s.items.forEach(i=>top[i.name]=(top[i.name]||0)+i.qty)});
+const tbl=(o,t)=>`<div class="card grow"><h3>${t}</h3>${Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)} <span style="float:right">${typeof v==='number'&&t!=='Top productos'?money(v):v}</span></div>`).join('')||'<span class="muted">Sin datos</span>'}</div>`;
+app.innerHTML=`<h2>Reportes</h2><div class="flex"><div class="card grow"><h3>Ingresos</h3><h2>${money(tot)}</h2></div><div class="card grow"><h3>Ganancia</h3><h2>${money(pro)}</h2></div><div class="card grow"><h3>Ventas</h3><h2>${db.sales.length}</h2></div></div><br><div class="flex">${tbl(byDay,'Ventas por día')}${tbl(byPay,'Por método de pago')}${tbl(top,'Top productos')}</div>`}
+function datos(){app.innerHTML=`<h2>Datos / Excel</h2><div class="card">
+<p>Exporta toda la base para análisis y resúmenes en Excel (hojas: Productos, Ventas, DetalleVentas, Clientes, Empleados, Resumen).</p>
+<button class="act" onclick="exportExcel()">⬇ Exportar a Excel (.xls)</button>
+<button class="sec" onclick="exportCSV()">⬇ Productos CSV</button>
+<button class="sec" onclick="backup()">⬇ Respaldo JSON</button>
+<hr><p>Importar productos CSV (nombre,sku,codigo_barras,categoria,precio,costo,existencias):</p>
+<input type="file" accept=".csv" onchange="importCSV(event)">
+<hr><p class="muted">La base vive en este navegador. Exporta a Excel como respaldo periódico.</p></div>`}
+function dl(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click()}
+function sheet(name,rows){return `<Worksheet ss:Name="${name}"><Table>${rows.map(r=>'<Row>'+r.map(c=>`<Cell><Data ss:Type="${typeof c==='number'?'Number':'String'}">${esc(c)}</Data></Cell>`).join('')+'</Row>').join('')}</Table></Worksheet>`}
+function exportExcel(){const tot=db.sales.reduce((a,s)=>a+s.total,0),pro=db.sales.reduce((a,s)=>a+s.profit,0);
+const xml=`<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">`+
+sheet('Resumen',[['Métrica','Valor'],['Ingresos',tot],['Ganancia',pro],['Ventas',db.sales.length],['Productos',db.products.length],['Exportado',new Date().toISOString()]])+
+sheet('Productos',[['Nombre','SKU','CodigoBarras','Categoria','Precio','Costo','Existencias'],...db.products.map(p=>[p.name,p.sku,p.barcode,p.category,+p.price,+p.cost,+p.stock])])+
+sheet('Ventas',[['Folio','Fecha','Empleado','Pago','Total','Ganancia'],...db.sales.map(s=>[s.folio,s.date,s.employee,s.payment,s.total,s.profit])])+
+sheet('DetalleVentas',[['Folio','Fecha','Producto','Cantidad','Precio','Costo','Importe'],...db.sales.flatMap(s=>s.items.map(i=>[s.folio,s.date,i.name,i.qty,i.price,i.cost,i.price*i.qty]))])+
+sheet('Clientes',[['Nombre','Telefono','Correo'],...db.customers.map(c=>[c.name,c.phone,c.email])])+
+sheet('Empleados',[['Nombre','Rol'],...db.employees.map(e=>[e.name,e.role])])+'</Workbook>';
+dl('ohana-tpv-'+new Date().toISOString().slice(0,10)+'.xls',xml,'application/vnd.ms-excel')}
+function exportCSV(){dl('productos.csv','nombre,sku,codigo_barras,categoria,precio,costo,existencias\n'+db.products.map(p=>[p.name,p.sku,p.barcode,p.category,p.price,p.cost,p.stock].join(',')).join('\n'),'text/csv')}
+function backup(){dl('ohana-tpv-respaldo.json',JSON.stringify(db,null,2),'application/json')}
+function importCSV(ev){const f=ev.target.files[0];f.text().then(t=>{const lines=t.trim().split(/\r?\n/).slice(1);let n=0;
+lines.forEach(l=>{const c=l.split(',');if(c[0]){db.products.push({id:Date.now()+n,name:c[0],sku:c[1]||'',barcode:c[2]||'',category:c[3]||'',price:+c[4]||0,cost:+c[5]||0,stock:+c[6]||0});n++}});
+save();alert(n+' productos importados');go('inventario')})}
+render();
+</script></body></html>
