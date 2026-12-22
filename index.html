@@ -36,7 +36,10 @@ main{margin-left:0;padding:64px 14px 86px}#burger{display:block}
 const DBK='ohana_tpv_db_v1';
 let db=JSON.parse(localStorage.getItem(DBK)||'null')||{products:[],sales:[],customers:[],employees:[{name:'Admin',pin:'1234',role:'Administrador'}],folio:1,settings:{business:'Ohana',currency:'$'}};
 let view='cobrar',cart=[],employee=db.employees[0];
-const save=()=>localStorage.setItem(DBK,JSON.stringify(db));
+const save=()=>{localStorage.setItem(DBK,JSON.stringify(db));clearTimeout(window._st);window._st=setTimeout(syncUp,600)};
+function pin(){let p=localStorage.getItem('ohana_pin');if(!p){p=prompt('PIN del servidor Ohana (PC del local):')||'';localStorage.setItem('ohana_pin',p)}return p}
+function syncUp(){fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json','X-Ohana-Pin':pin()},body:JSON.stringify(db)}).catch(()=>{})}
+fetch('/api/state',{headers:{'X-Ohana-Pin':localStorage.getItem('ohana_pin')||''}}).then(r=>r.ok?r.json():null).then(remote=>{if(remote&&remote.products){db=remote;localStorage.setItem(DBK,JSON.stringify(db));employee=db.employees[0];render()}}).catch(()=>{});
 const money=n=>db.settings.currency+Number(n||0).toFixed(2);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const views=[['cobrar','🛒 Punto de Venta'],['inventario','▦ Inventario'],['ventas','🧾 Ventas'],['clientes','👤 Clientes'],['empleados','👥 Empleados'],['reportes','📊 Reportes'],['datos','⚙ Ajustes']];
