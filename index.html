@@ -23,6 +23,12 @@ main{margin-left:0;padding:64px 14px 86px}#burger{display:block}
 #bottom{display:flex;position:fixed;left:0;right:0;bottom:0;background:#0e1512;z-index:25;overflow-x:auto;padding:8px}
 #bottom button{flex:1;background:none;border:0;color:#cfe0d8;padding:10px 6px;font-size:12px;border-radius:10px;white-space:nowrap}
 #bottom button.on{background:#1db584;color:#06231a;font-weight:700}}
+.posbar{background:#5da85f;color:#fff;border-radius:14px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;font-size:20px;font-weight:700;margin-bottom:10px}
+.posbtns{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-bottom:10px}.posbtns button{background:#7cb668;color:#fff;border:0;padding:18px;font-size:16px;font-weight:700;cursor:pointer}
+.posbtns button:first-child{border-radius:12px 0 0 12px}.posbtns button:last-child{border-radius:0 12px 12px 0}
+.prow{display:flex;align-items:center;gap:14px;background:#141d19;padding:14px;border-bottom:1px solid #223129;cursor:pointer}
+.prow .thumb{width:52px;height:52px;border-radius:50%;background:#1db584;color:#06231a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;flex:none}
+.prow b{flex:1;font-size:17px}.prow .pr{font-size:17px}
 </style></head><body>
 <button id="burger" onclick="document.querySelector('header').classList.toggle('open')">☰</button><header id="side"><b>Mi negocio</b><div class="sub">OHANA TPV</div><nav id="nav"></nav><div id="emp"></div></header><div id="bottom"></div>
 <main id="app"></main>
@@ -33,20 +39,29 @@ let view='cobrar',cart=[],employee=db.employees[0];
 const save=()=>localStorage.setItem(DBK,JSON.stringify(db));
 const money=n=>db.settings.currency+Number(n||0).toFixed(2);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const views=[['cobrar','🛒 Cobrar'],['inventario','▦ Inventario'],['ventas','🧾 Ventas'],['clientes','👤 Clientes'],['empleados','👥 Empleados'],['reportes','📊 Reportes'],['datos','⚙ Ajustes']];
+const views=[['cobrar','🛒 Punto de Venta'],['inventario','▦ Inventario'],['ventas','🧾 Ventas'],['clientes','👤 Clientes'],['empleados','👥 Empleados'],['reportes','📊 Reportes'],['datos','⚙ Ajustes']];
 function nav(){const h=views.map(v=>`<button class="${view===v[0]?'on':''}" onclick="go('${v[0]}')">${v[1]}</button>`).join('');document.getElementById('nav').innerHTML=h;document.getElementById('bottom').innerHTML=h;const hoy=db.sales.filter(x=>new Date(x.date).toDateString()===new Date().toDateString());document.getElementById('emp').innerHTML='Ventas de hoy · '+hoy.length+'<br><b style="font-size:22px">'+money(hoy.reduce((a,x)=>a+x.total,0))+'</b><br><span class="muted">👤 '+(employee?esc(employee.name):'')+'</span>'}
 function go(v){view=v;document.querySelector('header').classList.remove('open');render()}
 function render(){nav();({cobrar,inventario,ventas,clientes,empleados,reportes,datos}[view])()}
+let posCat='Favoritos',openTickets=JSON.parse(localStorage.getItem('ohana_open_tickets')||'[]');
+function saveOpen(){localStorage.setItem('ohana_open_tickets',JSON.stringify(openTickets))}
 function cobrar(){const q=(document.getElementById('q')?.value||'').toLowerCase();
-const ps=db.products.filter(p=>!q||(p.name+' '+p.sku+' '+p.barcode).toLowerCase().includes(q));
-const total=cart.reduce((a,i)=>a+i.price*i.qty,0);
-app.innerHTML=`<div class="flex"><div class="grow"><input id="q" placeholder="Buscar nombre, SKU o código de barras" value="${esc(q)}" oninput="cobrar()" style="width:100%">
-<div class="grid" style="margin-top:10px">${ps.map(p=>`<div class="card prod" onclick="add(${p.id})"><b>${esc(p.name)}</b><br>${money(p.price)}<br><span class="muted">Stock: ${p.stock}</span></div>`).join('')||'<p class="muted">Sin productos. Agrégalos en Inventario.</p>'}</div></div>
-<div class="card" style="width:320px"><h3>Ticket</h3>${cart.map((i,x)=>`<div>${esc(i.name)} × ${i.qty} <span style="float:right">${money(i.price*i.qty)}</span><br><button class="sec" onclick="chg(${x},-1)">−</button> <button class="sec" onclick="chg(${x},1)">+</button> <button class="sec" onclick="cart.splice(${x},1);cobrar()">✕</button></div><hr>`).join('')||'<p class="muted">Vacío</p>'}
+const cats=['Favoritos','Todos los artículos',...new Set(db.products.map(p=>p.category).filter(Boolean))];
+let ps=db.products.filter(p=>(posCat==='Todos los artículos'||(posCat==='Favoritos'?p.fav:p.category===posCat))&&(!q||(p.name+' '+p.sku+' '+p.barcode).toLowerCase().includes(q)));
+const total=cart.reduce((a,i)=>a+i.price*i.qty,0);const n=cart.reduce((a,i)=>a+i.qty,0);
+app.innerHTML=`<div class="posbar"><span>Ticket 🧾 ${n}</span><span>👤+ ⋮</span></div>
+<div class="posbtns"><button onclick="ticketsAbiertos()">TICKETS ABIERTOS${openTickets.length?' ('+openTickets.length+')':''}</button><button onclick="document.getElementById('paybox').scrollIntoView()">COBRAR<br>${money(total)}</button></div>
+<div class="flex" style="align-items:center"><select onchange="posCat=this.value;cobrar()" style="flex:1;font-size:17px">${cats.map(c=>`<option ${c===posCat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+<input id="q" placeholder="🔍 Buscar" value="${esc(q)}" oninput="cobrar()" style="flex:1"></div>
+<div>${ps.map(p=>`<div class="prow" onclick="add(${p.id})"><div class="thumb">${esc(p.name[0]||'?')}</div><b>${esc(p.name)}<br><span class="muted" style="font-size:13px">Stock: ${p.stock}</span></b><span class="pr">${money(p.price)}</span><button class="sec" onclick="event.stopPropagation();toggleFav(${p.id})">${p.fav?'★':'☆'}</button></div>`).join('')||(posCat==='Favoritos'?'<p class="muted" style="text-align:center;padding:40px 10px">Añada su artículo más usado a Favoritos para acceso rápido.<br><br><button class="act" onclick="posCat=\'Todos los artículos\';cobrar()">EDITAR FAVORITOS</button></p>':'<p class="muted">Sin productos. Agrégalos en Inventario.</p>')}</div>
+<div class="card" id="paybox" style="margin-top:14px"><h3>Ticket</h3>${cart.map((i,x)=>`<div>${esc(i.name)} × ${i.qty} <span style="float:right">${money(i.price*i.qty)}</span><br><button class="sec" onclick="chg(${x},-1)">−</button> <button class="sec" onclick="chg(${x},1)">+</button> <button class="sec" onclick="cart.splice(${x},1);cobrar()">✕</button></div><hr>`).join('')||'<p class="muted">Vacío</p>'}
 <h3>Total: ${money(total)}</h3><label>Pago <select id="pay"><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select></label><br>
 <input id="cash" type="number" placeholder="Recibido (efectivo)" style="width:100%"><p id="change"></p>
-<button class="act" style="width:100%" onclick="checkout()">Cobrar</button></div></div>`;
+<div class="flex"><button class="sec grow" onclick="guardarTicket()">Guardar ticket abierto</button><button class="act grow" onclick="checkout()">Cobrar</button></div></div>`;
 document.getElementById('cash').oninput=e=>{const c=+e.target.value-total;document.getElementById('change').textContent=c>=0?'Cambio: '+money(c):''}}
+function toggleFav(id){const p=db.products.find(x=>x.id===id);p.fav=!p.fav;save();cobrar()}
+function guardarTicket(){if(!cart.length)return alert('Ticket vacío');openTickets.push({date:new Date().toISOString(),items:JSON.parse(JSON.stringify(cart))});saveOpen();cart=[];cobrar()}
+function ticketsAbiertos(){if(!openTickets.length)return alert('No hay tickets abiertos');const i=prompt(openTickets.map((t,x)=>(x+1)+'. '+new Date(t.date).toLocaleString()+' - '+money(t.items.reduce((a,j)=>a+j.price*j.qty,0))).join('\n')+'\n\nEscribe el número para abrirlo:');const t=openTickets[+i-1];if(t){cart=t.items;openTickets.splice(+i-1,1);saveOpen();cobrar()}}
 function add(id){const p=db.products.find(x=>x.id===id);const i=cart.find(x=>x.id===id);i?i.qty++:cart.push({id,name:p.name,price:+p.price,cost:+p.cost||0,qty:1});cobrar()}
 function chg(x,d){cart[x].qty+=d;if(cart[x].qty<1)cart.splice(x,1);cobrar()}
 function checkout(){if(!cart.length)return alert('Ticket vacío');const total=cart.reduce((a,i)=>a+i.price*i.qty,0);
