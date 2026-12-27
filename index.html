@@ -1,120 +1,233 @@
-<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ohana TPV</title>
-<style>
-*{box-sizing:border-box;font-family:system-ui,sans-serif}body{margin:0;background:#0b100e;color:#e8f0ec}
-header{position:fixed;left:0;top:0;bottom:0;width:250px;background:#0e1512;padding:22px 16px;display:flex;flex-direction:column;gap:8px;z-index:20}
-header b{font-size:26px}header .sub{color:#8fa39a;letter-spacing:2px;font-size:12px;margin-bottom:18px}
-nav{display:flex;flex-direction:column;gap:6px}
-nav button{background:none;color:#cfe0d8;border:0;padding:14px 16px;border-radius:14px;cursor:pointer;text-align:left;font-size:17px}
-nav button.on{background:#1db584;color:#06231a;font-weight:700}
-#emp{margin-top:auto;background:#16211c;border-radius:14px;padding:14px;color:#cfe0d8}
-main{padding:18px;margin-left:250px;max-width:1200px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.card{background:#141d19;border-radius:14px;padding:14px}.prod{cursor:pointer}.prod:hover{outline:2px solid #1db584}
-button.act{background:#1db584;color:#06231a;border:0;padding:12px 16px;border-radius:10px;cursor:pointer;font-weight:700}
-button.sec{background:#223129;color:#e8f0ec;border:0;padding:9px 12px;border-radius:8px;cursor:pointer}
-input,select{padding:11px;border:1px solid #2b3d35;background:#101713;color:#e8f0ec;border-radius:10px;margin:3px}
-table{width:100%;border-collapse:collapse;background:#141d19}td,th{padding:9px;border-bottom:1px solid #223129;text-align:left}
-.flex{display:flex;gap:14px;flex-wrap:wrap}.grow{flex:1;min-width:260px}.muted{color:#8fa39a}
-#burger{display:none;position:fixed;top:12px;left:12px;z-index:30;background:#16211c;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:20px}
-#bottom{display:none}
-@media(max-width:760px){header{transform:translateX(-100%);transition:.25s;width:78vw;max-width:320px}header.open{transform:none;box-shadow:0 0 60px #000}
-main{margin-left:0;padding:64px 14px 86px}#burger{display:block}
-#bottom{display:flex;position:fixed;left:0;right:0;bottom:0;background:#0e1512;z-index:25;overflow-x:auto;padding:8px}
-#bottom button{flex:1;background:none;border:0;color:#cfe0d8;padding:10px 6px;font-size:12px;border-radius:10px;white-space:nowrap}
-#bottom button.on{background:#1db584;color:#06231a;font-weight:700}}
-.posbar{background:#5da85f;color:#fff;border-radius:14px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;font-size:20px;font-weight:700;margin-bottom:10px}
-.posbtns{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-bottom:10px}.posbtns button{background:#7cb668;color:#fff;border:0;padding:18px;font-size:16px;font-weight:700;cursor:pointer}
-.posbtns button:first-child{border-radius:12px 0 0 12px}.posbtns button:last-child{border-radius:0 12px 12px 0}
-.prow{display:flex;align-items:center;gap:14px;background:#141d19;padding:14px;border-bottom:1px solid #223129;cursor:pointer}
-.prow .thumb{width:52px;height:52px;border-radius:50%;background:#1db584;color:#06231a;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;flex:none}
-.prow b{flex:1;font-size:17px}.prow .pr{font-size:17px}
-</style></head><body>
-<button id="burger" onclick="document.querySelector('header').classList.toggle('open')">☰</button><header id="side"><b>Mi negocio</b><div class="sub">OHANA TPV</div><nav id="nav"></nav><div id="emp"></div></header><div id="bottom"></div>
-<main id="app"></main>
-<script>
-const DBK='ohana_tpv_db_v1';
-let db=JSON.parse(localStorage.getItem(DBK)||'null')||{products:[],sales:[],customers:[],employees:[{name:'Admin',pin:'1234',role:'Administrador'}],folio:1,settings:{business:'Ohana',currency:'$'}};
-let view='cobrar',cart=[],employee=db.employees[0];
-const save=()=>{localStorage.setItem(DBK,JSON.stringify(db));clearTimeout(window._st);window._st=setTimeout(syncUp,600)};
-function pin(){let p=localStorage.getItem('ohana_pin');if(!p){p=prompt('PIN del servidor Ohana (PC del local):')||'';localStorage.setItem('ohana_pin',p)}return p}
-function syncUp(){fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json','X-Ohana-Pin':pin()},body:JSON.stringify(db)}).catch(()=>{})}
-fetch('/api/state',{headers:{'X-Ohana-Pin':localStorage.getItem('ohana_pin')||''}}).then(r=>r.ok?r.json():null).then(remote=>{if(remote&&remote.products){db=remote;localStorage.setItem(DBK,JSON.stringify(db));employee=db.employees[0];render()}}).catch(()=>{});
-const money=n=>db.settings.currency+Number(n||0).toFixed(2);
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const views=[['cobrar','🛒 Punto de Venta'],['inventario','▦ Inventario'],['ventas','🧾 Ventas'],['clientes','👤 Clientes'],['empleados','👥 Empleados'],['reportes','📊 Reportes'],['datos','⚙ Ajustes']];
-function nav(){const h=views.map(v=>`<button class="${view===v[0]?'on':''}" onclick="go('${v[0]}')">${v[1]}</button>`).join('');document.getElementById('nav').innerHTML=h;document.getElementById('bottom').innerHTML=h;const hoy=db.sales.filter(x=>new Date(x.date).toDateString()===new Date().toDateString());document.getElementById('emp').innerHTML='Ventas de hoy · '+hoy.length+'<br><b style="font-size:22px">'+money(hoy.reduce((a,x)=>a+x.total,0))+'</b><br><span class="muted">👤 '+(employee?esc(employee.name):'')+'</span>'}
-function go(v){view=v;document.querySelector('header').classList.remove('open');render()}
-function render(){nav();({cobrar,inventario,ventas,clientes,empleados,reportes,datos}[view])()}
-let posCat='Favoritos',openTickets=JSON.parse(localStorage.getItem('ohana_open_tickets')||'[]');
-function saveOpen(){localStorage.setItem('ohana_open_tickets',JSON.stringify(openTickets))}
-function cobrar(){const q=(document.getElementById('q')?.value||'').toLowerCase();
-const cats=['Favoritos','Todos los artículos',...new Set(db.products.map(p=>p.category).filter(Boolean))];
-let ps=db.products.filter(p=>(posCat==='Todos los artículos'||(posCat==='Favoritos'?p.fav:p.category===posCat))&&(!q||(p.name+' '+p.sku+' '+p.barcode).toLowerCase().includes(q)));
-const total=cart.reduce((a,i)=>a+i.price*i.qty,0);const n=cart.reduce((a,i)=>a+i.qty,0);
-app.innerHTML=`<div class="posbar"><span>Ticket 🧾 ${n}</span><span>👤+ ⋮</span></div>
-<div class="posbtns"><button onclick="ticketsAbiertos()">TICKETS ABIERTOS${openTickets.length?' ('+openTickets.length+')':''}</button><button onclick="document.getElementById('paybox').scrollIntoView()">COBRAR<br>${money(total)}</button></div>
-<div class="flex" style="align-items:center"><select onchange="posCat=this.value;cobrar()" style="flex:1;font-size:17px">${cats.map(c=>`<option ${c===posCat?'selected':''}>${esc(c)}</option>`).join('')}</select>
-<input id="q" placeholder="🔍 Buscar" value="${esc(q)}" oninput="cobrar()" style="flex:1"></div>
-<div>${ps.map(p=>`<div class="prow" onclick="add(${p.id})"><div class="thumb">${esc(p.name[0]||'?')}</div><b>${esc(p.name)}<br><span class="muted" style="font-size:13px">Stock: ${p.stock}</span></b><span class="pr">${money(p.price)}</span><button class="sec" onclick="event.stopPropagation();toggleFav(${p.id})">${p.fav?'★':'☆'}</button></div>`).join('')||(posCat==='Favoritos'?'<p class="muted" style="text-align:center;padding:40px 10px">Añada su artículo más usado a Favoritos para acceso rápido.<br><br><button class="act" onclick="posCat=\'Todos los artículos\';cobrar()">EDITAR FAVORITOS</button></p>':'<p class="muted">Sin productos. Agrégalos en Inventario.</p>')}</div>
-<div class="card" id="paybox" style="margin-top:14px"><h3>Ticket</h3>${cart.map((i,x)=>`<div>${esc(i.name)} × ${i.qty} <span style="float:right">${money(i.price*i.qty)}</span><br><button class="sec" onclick="chg(${x},-1)">−</button> <button class="sec" onclick="chg(${x},1)">+</button> <button class="sec" onclick="cart.splice(${x},1);cobrar()">✕</button></div><hr>`).join('')||'<p class="muted">Vacío</p>'}
-<h3>Total: ${money(total)}</h3><label>Pago <select id="pay"><option>Efectivo</option><option>Tarjeta</option><option>Transferencia</option></select></label><br>
-<input id="cash" type="number" placeholder="Recibido (efectivo)" style="width:100%"><p id="change"></p>
-<div class="flex"><button class="sec grow" onclick="guardarTicket()">Guardar ticket abierto</button><button class="act grow" onclick="checkout()">Cobrar</button></div></div>`;
-document.getElementById('cash').oninput=e=>{const c=+e.target.value-total;document.getElementById('change').textContent=c>=0?'Cambio: '+money(c):''}}
-function toggleFav(id){const p=db.products.find(x=>x.id===id);p.fav=!p.fav;save();cobrar()}
-function guardarTicket(){if(!cart.length)return alert('Ticket vacío');openTickets.push({date:new Date().toISOString(),items:JSON.parse(JSON.stringify(cart))});saveOpen();cart=[];cobrar()}
-function ticketsAbiertos(){if(!openTickets.length)return alert('No hay tickets abiertos');const i=prompt(openTickets.map((t,x)=>(x+1)+'. '+new Date(t.date).toLocaleString()+' - '+money(t.items.reduce((a,j)=>a+j.price*j.qty,0))).join('\n')+'\n\nEscribe el número para abrirlo:');const t=openTickets[+i-1];if(t){cart=t.items;openTickets.splice(+i-1,1);saveOpen();cobrar()}}
-function add(id){const p=db.products.find(x=>x.id===id);const i=cart.find(x=>x.id===id);i?i.qty++:cart.push({id,name:p.name,price:+p.price,cost:+p.cost||0,qty:1});cobrar()}
-function chg(x,d){cart[x].qty+=d;if(cart[x].qty<1)cart.splice(x,1);cobrar()}
-function checkout(){if(!cart.length)return alert('Ticket vacío');const total=cart.reduce((a,i)=>a+i.price*i.qty,0);
-cart.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p)p.stock-=i.qty});
-db.sales.push({folio:db.folio++,date:new Date().toISOString(),employee:employee.name,payment:document.getElementById('pay').value,total,profit:cart.reduce((a,i)=>a+(i.price-i.cost)*i.qty,0),items:JSON.parse(JSON.stringify(cart))});
-cart=[];save();alert('Venta registrada. Folio '+(db.folio-1));cobrar()}
-function inventario(){app.innerHTML=`<h2>Inventario</h2><div class="card">
-<input id="n" placeholder="Nombre"><input id="sku" placeholder="SKU"><input id="bar" placeholder="Código barras"><input id="cat" placeholder="Categoría">
-<input id="pr" type="number" placeholder="Precio"><input id="co" type="number" placeholder="Costo"><input id="st" type="number" placeholder="Existencias">
-<button class="act" onclick="addProd()">Agregar</button></div><br>
-<table><tr><th>Producto</th><th>SKU</th><th>Categoría</th><th>Precio</th><th>Costo</th><th>Stock</th><th></th></tr>
-${db.products.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.sku)}</td><td>${esc(p.category)}</td><td>${money(p.price)}</td><td>${money(p.cost)}</td><td>${p.stock}${p.stock<=5?' ⚠️':''}</td><td><button class="sec" onclick="db.products=db.products.filter(x=>x.id!==${p.id});save();inventario()">Eliminar</button></td></tr>`).join('')}</table>`}
-function addProd(){const v=id=>document.getElementById(id).value;if(!v('n'))return alert('Falta nombre');
-db.products.push({id:Date.now(),name:v('n'),sku:v('sku'),barcode:v('bar'),category:v('cat'),price:+v('pr')||0,cost:+v('co')||0,stock:+v('st')||0});save();inventario()}
-function ventas(){app.innerHTML=`<h2>Ventas / Facturación</h2><table><tr><th>Folio</th><th>Fecha</th><th>Empleado</th><th>Pago</th><th>Total</th><th>Ganancia</th><th>Artículos</th></tr>
-${db.sales.slice().reverse().map(s=>`<tr><td>${s.folio}</td><td>${new Date(s.date).toLocaleString()}</td><td>${esc(s.employee)}</td><td>${esc(s.payment)}</td><td>${money(s.total)}</td><td>${money(s.profit)}</td><td>${s.items.reduce((a,i)=>a+i.qty,0)}</td></tr>`).join('')}</table>`}
-function clientes(){app.innerHTML=`<h2>Clientes</h2><div class="card"><input id="cn" placeholder="Nombre"><input id="cp" placeholder="Teléfono"><input id="ce" placeholder="Correo"><button class="act" onclick="addCust()">Agregar</button></div><br>
-<table><tr><th>Nombre</th><th>Teléfono</th><th>Correo</th></tr>${db.customers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td></tr>`).join('')}</table>`}
-function addCust(){const v=id=>document.getElementById(id).value;db.customers.push({name:v('cn'),phone:v('cp'),email:v('ce')});save();clientes()}
-function empleados(){app.innerHTML=`<h2>Empleados</h2><div class="card"><input id="en" placeholder="Nombre"><input id="ep" placeholder="PIN"><input id="er" placeholder="Rol"><button class="act" onclick="addEmp()">Agregar</button></div><br>
-<table><tr><th>Nombre</th><th>Rol</th><th></th></tr>${db.employees.map((e,x)=>`<tr><td>${esc(e.name)}</td><td>${esc(e.role)}</td><td><button class="sec" onclick="login(${x})">Entrar con PIN</button></td></tr>`).join('')}</table>`}
-function addEmp(){const v=id=>document.getElementById(id).value;db.employees.push({name:v('en'),pin:v('ep'),role:v('er')});save();empleados()}
-function login(x){const pin=prompt('PIN de '+db.employees[x].name);if(pin===db.employees[x].pin){employee=db.employees[x];render()}else alert('PIN incorrecto')}
-function reportes(){const tot=db.sales.reduce((a,s)=>a+s.total,0),pro=db.sales.reduce((a,s)=>a+s.profit,0);
-const byDay={},byPay={},top={};db.sales.forEach(s=>{const d=s.date.slice(0,10);byDay[d]=(byDay[d]||0)+s.total;byPay[s.payment]=(byPay[s.payment]||0)+s.total;s.items.forEach(i=>top[i.name]=(top[i.name]||0)+i.qty)});
-const tbl=(o,t)=>`<div class="card grow"><h3>${t}</h3>${Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)} <span style="float:right">${typeof v==='number'&&t!=='Top productos'?money(v):v}</span></div>`).join('')||'<span class="muted">Sin datos</span>'}</div>`;
-app.innerHTML=`<h2>Reportes</h2><div class="flex"><div class="card grow"><h3>Ingresos</h3><h2>${money(tot)}</h2></div><div class="card grow"><h3>Ganancia</h3><h2>${money(pro)}</h2></div><div class="card grow"><h3>Ventas</h3><h2>${db.sales.length}</h2></div></div><br><div class="flex">${tbl(byDay,'Ventas por día')}${tbl(byPay,'Por método de pago')}${tbl(top,'Top productos')}</div>`}
-function datos(){app.innerHTML=`<h2>Datos / Excel</h2><div class="card">
-<p>Exporta toda la base para análisis y resúmenes en Excel (hojas: Productos, Ventas, DetalleVentas, Clientes, Empleados, Resumen).</p>
-<button class="act" onclick="exportExcel()">⬇ Exportar a Excel (.xls)</button>
-<button class="sec" onclick="exportCSV()">⬇ Productos CSV</button>
-<button class="sec" onclick="backup()">⬇ Respaldo JSON</button>
-<hr><p>Importar productos CSV (nombre,sku,codigo_barras,categoria,precio,costo,existencias):</p>
-<input type="file" accept=".csv" onchange="importCSV(event)">
-<hr><p class="muted">La base vive en este navegador. Exporta a Excel como respaldo periódico.</p></div>`}
-function dl(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click()}
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Ohana TPV</title><style>
+*{box-sizing:border-box}html,body{margin:0;background:#1f1f1f;color:#f2f2f2;font-family:Roboto,Arial,sans-serif}button,input,select{font:inherit}button{cursor:pointer}
+.app{max-width:980px;margin:auto;min-height:100vh;background:#2b2b2b;position:relative;box-shadow:0 0 30px #0009}
+.top{height:64px;background:#242424;display:flex;align-items:center;gap:16px;padding:0 16px;position:sticky;top:0;z-index:20}.top h1{font-size:25px;margin:0;font-weight:600;white-space:nowrap;overflow:hidden}
+.icon{background:none;border:0;color:#fff;font-size:27px;padding:6px}.sp{flex:1}.ticketcount{border:2px dashed #ddd;border-top:0;padding:4px 8px;font-size:18px;position:relative}.ticketcount:before{content:"";position:absolute;top:-7px;left:-2px;right:-2px;border-top:2px dashed #ddd}
+.greenbar{display:grid;grid-template-columns:1fr 1fr;margin:18px 16px 22px;background:#43a047;border-radius:3px;overflow:hidden;min-height:96px}.greenbar button{background:#43a047;color:#fff;border:0;font-size:21px;font-weight:600;padding:14px}.greenbar button+button{border-left:1px solid #fff3}.greenbar small{display:block;font-size:24px;margin-top:4px;font-weight:500}.dim{color:#d3ecd3}
+.selector{display:grid;grid-template-columns:1fr 76px 64px;border-top:1px solid #444;border-bottom:1px solid #444;min-height:72px}.selector select{background:#2b2b2b;color:#fff;border:0;padding:0 18px;font-size:22px;width:100%}.tools{border-left:1px solid #444;display:flex;align-items:center;justify-content:center}
+.row{display:flex;align-items:center;gap:18px;padding:14px 18px;border-bottom:1px solid #3a3a3a;min-height:76px;background:#2b2b2b;width:100%;color:#fff;text-align:left;border-left:0;border-right:0;border-top:0}.row:active{background:#383838}
+.swatch{width:58px;height:58px;border-radius:4px;background:#666;flex:0 0 58px;display:grid;place-items:center;font-size:24px}.swatch.circle{border-radius:50%}.swatch.triangle{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.name{font-size:22px;flex:1}.sub{font-size:15px;color:#aaa;margin-top:3px}.price{font-size:22px;white-space:nowrap}.fav{background:none;border:0;color:#aaa;font-size:25px}.fav.on{color:#ffd54f}
+.searchbar{display:none;padding:12px 16px;background:#242424;border-bottom:1px solid #444}.searchbar.open{display:block}
+input,select{width:100%;background:transparent;color:#fff;border:0;border-bottom:1px solid #777;padding:12px 2px;font-size:19px;outline:none}input:focus,select:focus{border-bottom:2px solid #43a047}select option{color:#111}
+.form{padding:20px 22px 90px}.field{margin:0 0 28px}.field label{display:block;color:#aaa;font-size:16px}.hint{color:#aaa;font-size:16px;line-height:1.4;margin-top:8px}
+.section{background:#242424;margin:18px 0;padding:20px 22px}.section h3{color:#55b75a;margin:0 0 20px;font-size:20px}
+.radio{display:flex;align-items:center;gap:18px;font-size:21px;padding:13px 0}.radio input{width:25px;height:25px;accent-color:#43a047}.switch{margin-left:auto;width:58px;height:34px;accent-color:#43a047}
+.colors{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-top:18px}.color{height:88px;border:0;border-radius:3px;color:#fff;font-size:36px}.color.sel{outline:3px solid #fff}
+.save{background:none;border:0;color:#fff;font-weight:700}.greenbtn{width:100%;background:#43a047;color:#fff;border:0;padding:20px;font-size:21px;font-weight:700;border-radius:3px;margin:14px 0}
+.outlinebtn{width:100%;background:#3a3a3a;color:#fff;border:1px solid #666;padding:19px;font-size:20px;font-weight:700;border-radius:3px;margin:12px 0}
+.center{padding:34px 22px;text-align:center}.bigmoney{font-size:58px;margin:20px}.muted{color:#aaa}.green{color:#55b75a}.addcust{text-align:center;color:#55b75a;font-weight:700;font-size:20px;padding:24px;border-bottom:1px solid #444;width:100%;background:none;border-left:0;border-right:0;border-top:0}
+.menu{position:absolute;right:10px;top:58px;width:min(430px,92vw);background:#333;z-index:40;box-shadow:0 10px 30px #000;padding:8px 0}.menu button{display:flex;gap:24px;align-items:center;width:100%;background:none;border:0;color:#eee;text-align:left;padding:20px 24px;font-size:21px}.menu button:disabled{color:#888}
+.drawer{position:fixed;inset:0 auto 0 0;width:min(430px,88vw);background:#2b2b2b;z-index:60;transform:translateX(-105%);transition:.2s;overflow:auto;box-shadow:10px 0 30px #000}.drawer.open{transform:none}.scrim{position:fixed;inset:0;background:#0009;z-index:50;display:none}.scrim.open{display:block}
+.owner{padding:28px 24px;border-bottom:1px solid #444}.owner h2{margin:0 0 8px;font-size:27px}.owner div{font-size:20px;margin:5px 0}.lock{float:right;background:#444;border-radius:50%;width:64px;height:64px;display:grid;place-items:center;font-size:28px}
+.navitem{display:flex;gap:28px;align-items:center;width:100%;padding:22px 26px;background:none;border:0;color:#eee;font-size:23px;text-align:left}.navitem.on{background:#3d3d3d;color:#55b75a;font-weight:700}.navsep{border-top:1px solid #555;margin:12px 0}.version{padding:34px 24px;color:#888;line-height:1.5}
+.listhead{padding:18px 22px;color:#55b75a;font-size:20px;font-weight:700;border-bottom:1px solid #444}.receipt{display:flex;gap:18px;padding:18px 22px;border-bottom:1px solid #3a3a3a;width:100%;background:none;color:#fff;border-left:0;border-right:0;border-top:0;text-align:left}.amt{font-size:23px}.folio{margin-left:auto;color:#ccc;font-size:21px}
+.detail{padding:26px 22px 80px}.detail .total{text-align:center;font-size:56px}.detail .label{text-align:center;color:#aaa;font-size:21px;margin-bottom:28px}.kv{display:flex;justify-content:space-between;gap:20px;padding:15px 0;border-bottom:1px solid #444;font-size:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;padding:18px}.card{background:#242424;padding:20px;border-radius:4px}.card b{font-size:30px;display:block;margin-top:8px}
+.table{width:100%;border-collapse:collapse}.table th,.table td{padding:12px;border-bottom:1px solid #444;text-align:left}.empty{padding:42px 24px;text-align:center;color:#bbb;font-size:19px;line-height:1.5}
+.modal{position:fixed;inset:0;background:#000b;z-index:80;display:grid;place-items:center;padding:18px}.modalbox{background:#333;width:min(560px,100%);max-height:90vh;overflow:auto;padding:24px;border-radius:4px}
+.splitrow{border-bottom:1px solid #555;padding:18px 0}.splitgrid{display:grid;grid-template-columns:1fr 130px;gap:16px;align-items:end}.qty{display:flex;align-items:center;gap:12px}.qty button{width:42px;height:42px;border-radius:50%;background:#444;color:#fff;border:1px solid #777;font-size:24px}
+.cartline{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid #444;background:#242424}
+</style></head><body><div class="app" id="app"></div><div class="scrim" id="scrim" onclick="closeDrawer()"></div><aside class="drawer" id="drawer"></aside><div id="modal"></div><script>
+const DBK='ohana_tpv_db_v2',OLDK='ohana_tpv_db_v1',uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const seed=()=>({products:[{id:uid(),name:'Manzana',category:'Alimentos',soldBy:'unidad',price:100,cost:50,ref:'10001',barcode:'',track:false,stock:0,color:'#666666',shape:'square',fav:false}],categories:['Alimentos'],discounts:[{id:uid(),name:'Descuento 5%',pct:5},{id:uid(),name:'Descuento 10%',pct:10},{id:uid(),name:'Descuento 15%',pct:15}],modifiers:[],sales:[],customers:[],employees:[{id:uid(),name:'Propietario',pin:'1234',role:'Propietario'}],folio:1,settings:{business:'cuarzo',tpv:'TPV 1',currency:'$',tax:0},shift:null,shifts:[]});
+let db;try{db=JSON.parse(localStorage.getItem(DBK)||localStorage.getItem(OLDK)||'null')}catch(e){}
+if(!db||!db.products)db=seed();
+db.categories=db.categories||[...new Set(db.products.map(p=>p.category).filter(Boolean))];db.discounts=db.discounts||seed().discounts;db.modifiers=db.modifiers||[];db.customers=db.customers||[];db.sales=db.sales||[];db.employees=db.employees&&db.employees.length?db.employees:seed().employees;db.settings=db.settings||seed().settings;db.folio=db.folio||1;db.shifts=db.shifts||[];
+let employee=db.employees[0],view='ventas',cart=[],cartCustomer=null,cartDiscount=0,filter='Todos los artículos',query='',searchOpen=false,menuOpen=false,lastSale=null,splitPayments=[],editingProduct=null,receiptQuery='',selectedReceipt=null;
+let openTickets=[];try{openTickets=JSON.parse(localStorage.getItem('ohana_open_tickets')||'[]')}catch(e){}
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>(db.settings.currency||'$')+Number(n||0).toFixed(2).replace('.',',');
+const save=()=>localStorage.setItem(DBK,JSON.stringify(db)); // Solo local: sin sincronizacion ni PIN de servidor.
+const saveOpen=()=>localStorage.setItem('ohana_open_tickets',JSON.stringify(openTickets));
+const cartCount=()=>cart.reduce((a,i)=>a+i.qty,0),subtotal=()=>cart.reduce((a,i)=>a+i.price*i.qty,0),total=()=>Math.max(0,subtotal()*(1-cartDiscount/100));save();
+function top(title,extra=''){return `<header class="top"><button class="icon" onclick="openDrawer()">☰</button><h1>${esc(title)}</h1>${extra}<span class="sp"></span></header>`}
+function backTop(title,right='',back='ventas'){return `<header class="top"><button class="icon" onclick="go('${back}')">←</button><h1>${esc(title)}</h1><span class="sp"></span>${right}</header>`}
+function render(){({ventas,crearArticulo,clienteTicket,cobro,dividir,pagado,recibos,detalleRecibo,articulos,categorias,modificadores,descuentos,configuracion,backoffice,turno,clientes,empleados,apps,soporte}[view]||ventas)();renderDrawer()}
+function go(v){view=v;menuOpen=false;closeDrawer();render()}
+function openDrawer(){$('drawer').classList.add('open');$('scrim').classList.add('open');renderDrawer()}
+function closeDrawer(){$('drawer')?.classList.remove('open');$('scrim')?.classList.remove('open')}
+function renderDrawer(){const item=(v,icon,label)=>`<button class="navitem ${view===v?'on':''}" onclick="go('${v}')"><span>${icon}</span>${label}</button>`;
+$('drawer').innerHTML=`<div class="owner"><span class="lock">🔒</span><h2>${esc(employee.name)}</h2><div>${esc(db.settings.tpv)}</div><div>${esc(db.settings.business)}</div></div>${item('ventas','🧺','Ventas')}${item('recibos','🧾','Recibos')}${item('turno','◷','Turno')}${item('articulos','☰','Artículos')}${item('configuracion','⚙','Configuración')}<div class="navsep"></div>${item('backoffice','▥','Back office')}${item('apps','🎁','Apps')}${item('soporte','ⓘ','Soporte')}<div class="version">Ohana TPV · usuario de pruebas<br>v.1.0 local</div>`}
+function productRows(){let list=db.products;
+ if(filter==='Favoritos')list=list.filter(p=>p.fav);else if(filter!=='Todos los artículos'&&filter!=='Descuentos')list=list.filter(p=>p.category===filter);
+ if(query)list=list.filter(p=>(p.name+' '+p.ref+' '+p.barcode).toLowerCase().includes(query.toLowerCase()));
+ if(filter==='Descuentos')return db.discounts.map(d=>`<button class="row" onclick="applyDiscount(${d.pct})"><span class="swatch" style="background:#43a047">%</span><span class="name">${esc(d.name)}<div class="sub">${cartDiscount===d.pct?'Aplicado al ticket':'Tocar para aplicar'}</div></span><span class="price">${d.pct}%</span></button>`).join('')||'<div class="empty">Sin descuentos</div>';
+ if(!list.length)return `<div class="empty">${filter==='Favoritos'?'Añada su artículo más usado a Favoritos tocando ☆ en un artículo.':'No hay artículos en esta vista.'}<br><button class="greenbtn" onclick="newProduct()">CREAR ARTÍCULO</button></div>`;
+ return list.map(p=>`<div class="row" onclick="addToCart('${p.id}')"><span class="swatch ${p.shape||''}" style="background:${esc(p.color||'#666')}">${p.shape==='circle'?'●':p.shape==='triangle'?'▲':''}</span><span class="name">${esc(p.name)}<div class="sub">${esc(p.category||'')}${p.track?' · Existencias: '+p.stock:''}</div></span><button class="fav ${p.fav?'on':''}" onclick="event.stopPropagation();toggleFav('${p.id}')">${p.fav?'★':'☆'}</button><span class="price">${money(p.price)}</span></div>`).join('')}
+function ventas(){const opts=['Todos los artículos','Favoritos','Descuentos',...db.categories];
+$('app').innerHTML=`<header class="top"><button class="icon" onclick="openDrawer()">☰</button><h1>Ticket</h1><span class="ticketcount">${cartCount()}</span><span class="sp"></span><button class="icon" title="Añadir cliente" onclick="go('clienteTicket')">👤+</button><button class="icon" onclick="menuOpen=!menuOpen;ventas()">⋮</button></header>
+${menuOpen?ticketMenu():''}
+<div class="greenbar"><button class="${cart.length?'':'dim'}" onclick="${cart.length?'saveTicket()':'openTicketsList()'}">${cart.length?'GUARDAR':'TICKETS ABIERTOS'}</button><button onclick="goCobro()">COBRAR<small>${money(total())}</small></button></div>
+${cartCustomer?`<div class="cartline"><span class="name">👤 ${esc(cartCustomer.name)}</span><button class="icon" onclick="cartCustomer=null;ventas()">×</button></div>`:''}
+${cartDiscount?`<div class="cartline"><span class="name">Descuento ${cartDiscount}%</span><span>-${money(subtotal()-total())}</span><button class="icon" onclick="cartDiscount=0;ventas()">×</button></div>`:''}
+<div class="selector"><select onchange="filter=this.value;refreshRows()">${opts.map(o=>`<option ${filter===o?'selected':''}>${esc(o)}</option>`).join('')}</select><div class="tools"><button class="icon" title="Código de barras" onclick="barcodeSearch()">▦</button></div><div class="tools"><button class="icon" title="Buscar" onclick="searchOpen=!searchOpen;ventas();if(searchOpen)$('q').focus()">⌕</button></div></div>
+<div class="searchbar ${searchOpen?'open':''}"><input id="q" placeholder="Buscar artículo, REF o código" value="${esc(query)}" oninput="query=this.value;refreshRows()"></div>
+<div id="rows">${productRows()}</div>
+${cart.length?`<div class="listhead">Ticket actual · ${cartCount()} artículo(s)</div>${cart.map((i,x)=>`<div class="cartline"><span class="name">${esc(i.name)}<div class="sub">${money(i.price)} c/u</div></span><span class="qty"><button onclick="chgQty(${x},-1)">−</button>${i.qty}<button onclick="chgQty(${x},1)">+</button></span><b>${money(i.price*i.qty)}</b></div>`).join('')}`:''}
+<button class="outlinebtn" style="margin:18px;width:calc(100% - 36px)" onclick="newProduct()">+ CREAR ARTÍCULO</button>`}
+function refreshRows(){const r=$('rows');if(r)r.innerHTML=productRows()} // No re-renderiza el buscador: no pierde foco.
+function ticketMenu(){const dis=cart.length?'':'disabled';return `<div class="menu">
+<button onclick="clearTicket()">🗑 Despejar el ticket</button><button ${dis} onclick="editTicket()">✎ Editar ticket</button><button ${dis} onclick="assignTicket()">👤→ Asignar ticket</button><button ${dis} onclick="combineTicket()">⤴ Combinar ticket</button><button ${dis} onclick="divideTicket()">⤢ Dividir ticket</button><button onclick="syncInfo()">↻ Sincronizar</button></div>`}
+function syncInfo(){menuOpen=false;alert('Entorno local de pruebas: los datos se guardan en este dispositivo. La base de datos en la nube se añadirá al final; ahora no se envía nada.');ventas()}
+function clearTicket(){if(cart.length&&!confirm('¿Despejar el ticket actual?'))return;cart=[];cartCustomer=null;cartDiscount=0;menuOpen=false;ventas()}
+function editTicket(){menuOpen=false;ventas();window.scrollTo(0,document.body.scrollHeight)}
+function assignTicket(){const n=prompt('Empleado asignado:\n'+db.employees.map((e,i)=>(i+1)+'. '+e.name).join('\n'));const e=db.employees[+n-1];if(e){employee=e;alert('Ticket asignado a '+e.name)}menuOpen=false;ventas()}
+function combineTicket(){if(!openTickets.length)return alert('No hay tickets abiertos para combinar');const n=prompt(openTickets.map((t,i)=>(i+1)+'. '+money(t.total)+' · '+new Date(t.date).toLocaleString()).join('\n'));const t=openTickets[+n-1];if(t){t.items.forEach(addItem);openTickets.splice(+n-1,1);saveOpen()}menuOpen=false;ventas()}
+function divideTicket(){if(cart.length<2)return alert('Añade al menos dos líneas para dividir');const n=prompt(cart.map((i,x)=>(x+1)+'. '+i.name+' x'+i.qty).join('\n')+'\nNúmero de línea a pasar a un ticket abierto:');const i=cart[+n-1];if(i){openTickets.push({id:uid(),date:new Date().toISOString(),items:[i],customer:cartCustomer,discount:0,total:i.price*i.qty});cart.splice(+n-1,1);saveOpen();alert('Línea separada como ticket abierto')}menuOpen=false;ventas()}
+function addItem(i){const x=cart.find(c=>c.id===i.id);x?x.qty+=i.qty:cart.push(JSON.parse(JSON.stringify(i)))}
+function addToCart(id){const p=db.products.find(x=>x.id===id);if(!p)return;let qty=1;if(p.soldBy==='peso'){qty=parseFloat(prompt('Peso / cantidad para '+p.name,'1'));if(!qty||qty<=0)return}addItem({id:p.id,name:p.name,price:+p.price,cost:+p.cost||0,qty});ventas()}
+function chgQty(x,d){cart[x].qty+=d;if(cart[x].qty<=0)cart.splice(x,1);ventas()}
+function toggleFav(id){const p=db.products.find(x=>x.id===id);p.fav=!p.fav;save();refreshRows()}
+function applyDiscount(pct){cartDiscount=cartDiscount===pct?0:pct;ventas()}
+function barcodeSearch(){const code=prompt('Escribe o escanea el código de barras / REF:');if(!code)return;const p=db.products.find(x=>x.barcode===code||x.ref===code);p?addToCart(p.id):alert('Artículo no encontrado: '+code)}
+function saveTicket(){if(!cart.length)return;openTickets.push({id:uid(),date:new Date().toISOString(),items:JSON.parse(JSON.stringify(cart)),customer:cartCustomer,discount:cartDiscount,total:total()});saveOpen();cart=[];cartCustomer=null;cartDiscount=0;ventas()}
+function openTicketsList(){if(!openTickets.length)return alert('No hay tickets abiertos');const n=prompt(openTickets.map((t,i)=>(i+1)+'. '+new Date(t.date).toLocaleString()+' · '+money(t.total)+(t.customer?' · '+t.customer.name:'')).join('\n')+'\n\nNúmero para abrir:');const t=openTickets[+n-1];if(!t)return;
+ if(cart.length&&!confirm('Tienes un ticket en curso. Al abrir el guardado se sustituirá. ¿Continuar?'))return;
+ cart=t.items;cartCustomer=t.customer||null;cartDiscount=t.discount||0;openTickets.splice(+n-1,1);saveOpen();ventas()}
+function newProduct(){editingProduct=null;go('crearArticulo')}
+function editProduct(id){editingProduct=db.products.find(p=>p.id===id);go('crearArticulo')}
+function crearArticulo(){const p=editingProduct||{name:'',category:db.categories[0]||'',soldBy:'unidad',price:'',cost:'',ref:'',barcode:'',track:false,stock:0,color:'#666666',shape:'square'};
+const colors=['#666666','#d32f2f','#c2185b','#fb8c00','#43a047','#1e88e5','#8e24aa','#fdd835'];
+$('app').innerHTML=`${backTop(editingProduct?'Editar artículo':'Crear artículo',`<button class="save" onclick="saveProduct()">GUARDAR</button>`,'articulos')}
+<div class="form">
+<div class="field"><label>Nombre</label><input id="pname" value="${esc(p.name)}"></div>
+<div class="field"><label>Categoría</label><select id="pcat">${db.categories.map(c=>`<option ${p.category===c?'selected':''}>${esc(c)}</option>`).join('')}</select><div class="hint"><a href="#" onclick="event.preventDefault();addCategory()">+ Nueva categoría</a></div></div>
+<p style="font-size:21px">Vendido por</p><label class="radio"><input type="radio" name="sold" value="unidad" ${p.soldBy!=='peso'?'checked':''}> Unidad</label><label class="radio"><input type="radio" name="sold" value="peso" ${p.soldBy==='peso'?'checked':''}> Peso</label>
+<div class="field"><label>Precio</label><input id="pprice" type="number" step="0.01" value="${p.price}"><div class="hint">Para especificar el precio durante la venta, deje el campo en blanco</div></div>
+<div class="field"><label>Coste</label><input id="pcost" type="number" step="0.01" value="${p.cost}"></div>
+<div class="field"><label class="green">REF</label><input id="pref" value="${esc(p.ref)}"><div class="hint">Identificador único asignado a un artículo</div></div>
+<div class="field"><label>Código de barras</label><input id="pbarcode" value="${esc(p.barcode)}"></div>
+<div class="section"><h3>Inventario</h3><label class="radio">Seguir el Inventario <input class="switch" id="ptrack" type="checkbox" ${p.track?'checked':''}></label><div class="field"><label>Existencias</label><input id="pstock" type="number" step="0.01" value="${p.stock||0}"></div></div>
+<div class="section"><h3>Representación en el TPV</h3><label class="radio"><input type="radio" name="repr" value="color" checked> Color y forma</label><label class="radio"><input type="radio" name="repr" value="imagen"> Imagen</label>
+<div class="field"><label>Forma</label><select id="pshape"><option value="square">Cuadrado</option><option value="circle" ${p.shape==='circle'?'selected':''}>Círculo</option><option value="triangle" ${p.shape==='triangle'?'selected':''}>Triángulo</option></select></div>
+<div class="colors" id="colors">${colors.map(c=>`<button class="color ${p.color===c?'sel':''}" data-c="${c}" style="background:${c}" onclick="pickColor(this)">${p.color===c?'✓':''}</button>`).join('')}</div></div>
+${editingProduct?`<button class="outlinebtn" onclick="deleteProduct()">ELIMINAR ARTÍCULO</button>`:''}</div>`}
+let pickedColor=null;function pickColor(el){pickedColor=el.dataset.c;document.querySelectorAll('.color').forEach(x=>{x.classList.remove('sel');x.textContent=''});el.classList.add('sel');el.textContent='✓'}
+function addCategory(){const c=prompt('Nombre de la categoría');if(c&&!db.categories.includes(c)){db.categories.push(c);save();crearArticulo()}}
+function saveProduct(){const name=$('pname').value.trim();if(!name)return alert('Falta el nombre');const data={name,category:$('pcat').value,soldBy:document.querySelector('input[name=sold]:checked').value,price:parseFloat($('pprice').value)||0,cost:parseFloat($('pcost').value)||0,ref:$('pref').value.trim(),barcode:$('pbarcode').value.trim(),track:$('ptrack').checked,stock:parseFloat($('pstock').value)||0,color:pickedColor||editingProduct?.color||'#666666',shape:$('pshape').value};
+ if(editingProduct)Object.assign(editingProduct,data);else db.products.push({id:uid(),fav:false,...data});pickedColor=null;save();go('ventas')}
+function deleteProduct(){if(confirm('¿Eliminar este artículo?')){db.products=db.products.filter(p=>p.id!==editingProduct.id);save();go('articulos')}}
+function clienteTicket(){const recent=[...db.customers].slice(-8).reverse();
+$('app').innerHTML=`<header class="top"><button class="icon" onclick="go('ventas')">×</button><h1>Añadir cliente al ticket</h1></header>
+<div class="searchbar open"><input id="cq" placeholder="🔎  Buscar" oninput="filterCustomers(this.value)"></div>
+<button class="addcust" onclick="newCustomer()">AÑADIR CLIENTE NUEVO</button><div id="custrows">${customerRows(recent)}</div>
+${recent.length?'':'<div class="empty">Aquí aparecerán los clientes más recientes</div>'}`}
+function customerRows(list){return list.map(c=>`<button class="row" onclick="pickCustomer('${c.id}')"><span class="swatch" style="background:#43a047">👤</span><span class="name">${esc(c.name)}<div class="sub">${esc(c.phone||c.email||'')}</div></span></button>`).join('')}
+function filterCustomers(q){$('custrows').innerHTML=customerRows(db.customers.filter(c=>(c.name+c.phone+c.email).toLowerCase().includes(q.toLowerCase())))}
+function pickCustomer(id){cartCustomer=db.customers.find(c=>c.id===id);go('ventas')}
+function newCustomer(){const name=prompt('Nombre del cliente');if(!name)return;const phone=prompt('Teléfono (opcional)')||'',email=prompt('Correo (opcional)')||'';const c={id:uid(),name,phone,email};db.customers.push(c);save();cartCustomer=c;go('ventas')}
+function checkStock(){const bad=cart.filter(i=>{const p=db.products.find(x=>x.id===i.id);return p&&p.track&&p.stock<i.qty});
+ if(bad.length)return confirm('Existencias insuficientes:\n'+bad.map(i=>{const p=db.products.find(x=>x.id===i.id);return i.name+': hay '+p.stock+', se venden '+i.qty}).join('\n')+'\n\n¿Cobrar de todos modos y dejar stock negativo?');return true}
+function goCobro(){if(!cart.length)return alert('Ticket vacío');if(!checkStock())return;go('cobro')}
+function cobro(){$('app').innerHTML=`<header class="top"><button class="icon" onclick="go('ventas')">←</button><span class="sp"></span><button class="save" onclick="startSplit()">DIVIDIR</button></header>
+<div class="center"><div class="bigmoney">${money(total())}</div><div class="muted" style="font-size:21px">Importe total adeudado</div></div>
+<div class="form"><div class="field"><label class="green">Efectivo recibido</label><input id="cash" type="number" step="0.01" value="${total().toFixed(2)}"></div>
+<button class="outlinebtn" onclick="payCash()">💵&nbsp; EFECTIVO</button><button class="outlinebtn" onclick="completeSale([{method:'Por tarjeta',amount:total()}],0)">💳&nbsp; POR TARJETA</button></div>`}
+function payCash(){const cash=parseFloat($('cash').value)||0;if(cash<total())return alert('Efectivo insuficiente: faltan '+money(total()-cash));completeSale([{method:'Efectivo',amount:total()}],cash-total())}
+function startSplit(){const half=+(total()/2).toFixed(2);splitPayments=[{method:'Por tarjeta',amount:half,done:false},{method:'Efectivo',amount:+(total()-half).toFixed(2),done:false}];go('dividir')}
+function dividir(){const remaining=splitPayments.filter(p=>!p.done).reduce((a,p)=>a+p.amount,0);
+$('app').innerHTML=`<header class="top"><button class="icon" onclick="go('cobro')">←</button><h1>Restante ${money(remaining)}</h1><span class="sp"></span><button class="save" ${remaining>0.004?'disabled style="color:#888"':''} onclick="finishSplit()">HECHO</button></header>
+<div class="center"><span class="qty" style="justify-content:center"><button onclick="changeSplitCount(-1)">−</button><span style="font-size:54px">${splitPayments.length}</span><button onclick="changeSplitCount(1)">+</button></span><div class="muted" style="font-size:20px">Pagos</div></div>
+<div class="form">${splitPayments.map((p,i)=>`<div class="splitrow"><div class="splitgrid"><div><select id="sm${i}" ${p.done?'disabled':''}>${['Efectivo','Por tarjeta','Transferencia'].map(m=>`<option ${p.method===m?'selected':''}>${m}</option>`).join('')}</select><input id="sa${i}" type="number" step="0.01" value="${p.amount.toFixed(2)}" ${p.done?'disabled':''}></div>
+<button class="greenbtn" ${p.done?'disabled style="background:#555"':''} onclick="collectSplit(${i})">${p.done?'COBRADO':'COBRAR'}</button></div><button class="icon" onclick="removeSplit(${i})">🗑</button></div>`).join('')}</div>`}
+function readSplit(){splitPayments.forEach((p,i)=>{if(!p.done&&$('sm'+i)){p.method=$('sm'+i).value;p.amount=parseFloat($('sa'+i).value)||0}})}
+function changeSplitCount(d){readSplit();let n=Math.max(1,splitPayments.length+d);const each=+(total()/n).toFixed(2);splitPayments=Array.from({length:n},(_,i)=>({method:i%2?'Efectivo':'Por tarjeta',amount:i===n-1?+(total()-each*(n-1)).toFixed(2):each,done:false}));dividir()}
+function removeSplit(i){readSplit();splitPayments.splice(i,1);dividir()}
+function collectSplit(i){readSplit();const sum=splitPayments.reduce((a,p)=>a+p.amount,0);if(Math.abs(sum-total())>0.01)return alert('La suma de pagos ('+money(sum)+') debe igualar el total ('+money(total())+')');splitPayments[i].done=true;dividir()}
+function finishSplit(){completeSale(splitPayments.map(p=>({method:p.method,amount:p.amount})),0)}
+function completeSale(payments,change){cart.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p&&p.track)p.stock=+(p.stock-i.qty).toFixed(3)});
+ const sale={id:uid(),folio:db.folio++,date:new Date().toISOString(),employee:employee.name,tpv:db.settings.tpv,customer:cartCustomer,items:JSON.parse(JSON.stringify(cart)),subtotal:subtotal(),discount:cartDiscount,total:total(),profit:cart.reduce((a,i)=>a+(i.price-i.cost)*i.qty,0)*(1-cartDiscount/100),payments,payment:payments.map(p=>p.method).join(' + '),change,refunded:false};
+ db.sales.push(sale);lastSale=sale;cart=[];cartCustomer=null;cartDiscount=0;save();go('pagado')}
+function pagado(){const s=lastSale;if(!s)return go('ventas');
+$('app').innerHTML=`<div class="center" style="padding-top:90px"><div style="display:flex;justify-content:center;gap:44px;align-items:center"><div><div class="bigmoney">${money(s.total)}</div><div class="muted">Total pagado</div></div><div style="border-left:1px solid #555;height:90px"></div><div><div class="bigmoney">${money(s.change)}</div><div class="muted">Cambio</div></div></div></div>
+<div class="form" style="margin-top:120px"><div class="field"><label>✉ Introducir email</label><input id="receiptEmail" type="email" placeholder="cliente@correo.com"></div>
+<button class="outlinebtn" onclick="sendReceiptEmail()">ENVIAR RECIBO</button><button class="greenbtn" onclick="go('ventas')">✓&nbsp; NUEVA VENTA</button></div>`}
+function sendReceiptEmail(){const e=$('receiptEmail').value.trim();if(!e)return alert('Escribe un correo');alert('Recibo #1-'+String(lastSale.folio).padStart(4,'0')+' preparado para '+e+'. El envío por correo se activará con el registro de usuarios.')}
+function folio(s){return '#1-'+String(s.folio).padStart(4,'0')}
+function recibos(){let list=[...db.sales].reverse();if(receiptQuery)list=list.filter(s=>(folio(s)+s.total+s.employee+(s.customer?.name||'')).toLowerCase().includes(receiptQuery.toLowerCase()));
+let lastDay='';const rows=list.map(s=>{const d=new Date(s.date),day=d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'});const head=day!==lastDay?`<div class="listhead">${esc(day)}</div>`:'';lastDay=day;
+return head+`<button class="receipt" onclick="openReceipt('${s.id}')"><span style="font-size:28px">💵</span><span><span class="amt">${money(s.total)}</span><div class="sub">${d.toLocaleTimeString('es-ES',{hour:'numeric',minute:'2-digit'})}${s.refunded?' · REEMBOLSADO':''}</div></span><span class="folio">${folio(s)}</span></button>`}).join('');
+$('app').innerHTML=`${top('Recibos')}<div class="searchbar open"><input placeholder="🔎  Buscar" value="${esc(receiptQuery)}" oninput="receiptQuery=this.value;const v=this.selectionStart;recibos();const q=document.querySelector('.searchbar input');q.focus();q.setSelectionRange(v,v)"></div>${rows||'<div class="empty">Todavía no hay recibos</div>'}`}
+function openReceipt(id){selectedReceipt=db.sales.find(s=>s.id===id);go('detalleRecibo')}
+function detalleRecibo(){const s=selectedReceipt;if(!s)return go('recibos');const d=new Date(s.date);
+$('app').innerHTML=`<header class="top"><button class="icon" onclick="go('recibos')">←</button><h1>${folio(s)}</h1><span class="sp"></span>${s.refunded?'<span class="muted">REEMBOLSADO</span>':`<button class="save" onclick="refundSale()">REEMBOLSAR</button>`}<button class="icon">⋮</button></header>
+<div class="detail"><div class="total">${money(s.total)}</div><div class="label">Total</div>
+<div class="kv"><span>Empleado: ${esc(s.employee)}</span></div><div class="kv"><span>TPV: ${esc(s.tpv||db.settings.tpv)}</span></div>
+${s.customer?`<div class="kv"><span>Cliente: ${esc(s.customer.name)}</span></div>`:''}
+<p style="font-size:22px;font-weight:700">Comer dentro</p>
+${s.items.map(i=>`<div class="kv"><span>${esc(i.name)}<div class="sub">${i.qty} x ${money(i.price)}</div></span><b>${money(i.price*i.qty)}</b></div>`).join('')}
+${s.discount?`<div class="kv"><span>Descuento ${s.discount}%</span><span>-${money(s.subtotal-s.total)}</span></div>`:''}
+<div class="kv"><b>Total</b><b>${money(s.total)}</b></div>
+${(s.payments||[{method:s.payment,amount:s.total}]).map(p=>`<div class="kv"><span>${esc(p.method)}</span><span>${money(p.amount)}</span></div>`).join('')}
+<div class="kv"><span>${d.toLocaleDateString('es-ES')} ${d.toLocaleTimeString('es-ES',{hour:'numeric',minute:'2-digit'})}</span><span>${folio(s)}</span></div></div>`}
+function refundSale(){const s=selectedReceipt;if(!confirm('¿Reembolsar '+folio(s)+' por '+money(s.total)+'?'))return;s.refunded=true;s.items.forEach(i=>{const p=db.products.find(x=>x.id===i.id);if(p&&p.track)p.stock=+(p.stock+i.qty).toFixed(3)});save();detalleRecibo()}
+function articulos(){$('app').innerHTML=`${top('Artículos')}
+<button class="row" onclick="productList()"><span style="font-size:28px">☰</span><span class="name">Artículos</span></button>
+<button class="row" onclick="go('categorias')"><span style="font-size:28px">▣</span><span class="name">Categorías</span></button>
+<button class="row" onclick="go('modificadores')"><span style="font-size:28px">✓</span><span class="name">Modificadores</span></button>
+<button class="row" onclick="go('descuentos')"><span style="font-size:28px">🏷</span><span class="name">Descuentos</span></button>
+<div id="plist"></div><button class="greenbtn" style="margin:18px;width:calc(100% - 36px)" onclick="newProduct()">+ CREAR ARTÍCULO</button>`;productList()}
+function productList(){const el=$('plist');if(!el)return;el.innerHTML='<div class="listhead">Artículos</div>'+(db.products.map(p=>`<button class="row" onclick="editProduct('${p.id}')"><span class="swatch ${p.shape||''}" style="background:${esc(p.color||'#666')}"></span><span class="name">${esc(p.name)}<div class="sub">${esc(p.category)} · REF ${esc(p.ref||'-')}${p.track?' · Stock '+p.stock:''}</div></span><span class="price">${money(p.price)}</span></button>`).join('')||'<div class="empty">Sin artículos</div>')}
+function categorias(){$('app').innerHTML=`${backTop('Categorías','','articulos')}${db.categories.map(c=>`<div class="row"><span class="name">${esc(c)}</span><button class="icon" onclick="delCategory('${esc(c)}')">🗑</button></div>`).join('')}<div class="form"><button class="greenbtn" onclick="addCategory2()">+ AÑADIR CATEGORÍA</button></div>`}
+function addCategory2(){const c=prompt('Nombre de la categoría');if(c&&!db.categories.includes(c)){db.categories.push(c);save();categorias()}}
+function delCategory(c){if(db.products.some(p=>p.category===c))return alert('Hay artículos en esa categoría');db.categories=db.categories.filter(x=>x!==c);save();categorias()}
+function modificadores(){$('app').innerHTML=`${backTop('Modificadores','','articulos')}${db.modifiers.map((m,i)=>`<div class="row"><span class="name">${esc(m.name)}</span><span class="price">${money(m.price)}</span><button class="icon" onclick="db.modifiers.splice(${i},1);save();modificadores()">🗑</button></div>`).join('')||'<div class="empty">Sin modificadores. Ej.: extra queso, sin cebolla.</div>'}<div class="form"><button class="greenbtn" onclick="addModifier()">+ AÑADIR MODIFICADOR</button></div>`}
+function addModifier(){const name=prompt('Nombre del modificador');if(!name)return;const price=parseFloat(prompt('Precio adicional','0'))||0;db.modifiers.push({id:uid(),name,price});save();modificadores()}
+function descuentos(){$('app').innerHTML=`${backTop('Descuentos','','articulos')}${db.discounts.map((d,i)=>`<div class="row"><span class="swatch" style="background:#43a047">%</span><span class="name">${esc(d.name)}</span><span class="price">${d.pct}%</span><button class="icon" onclick="db.discounts.splice(${i},1);save();descuentos()">🗑</button></div>`).join('')}<div class="form"><button class="greenbtn" onclick="addDiscount()">+ AÑADIR DESCUENTO</button></div>`}
+function addDiscount(){const pct=parseFloat(prompt('Porcentaje de descuento'));if(!pct)return;db.discounts.push({id:uid(),name:'Descuento '+pct+'%',pct});save();descuentos()}
+function configuracion(){$('app').innerHTML=`${top('Configuración')}
+<button class="row" onclick="alert('Impresoras: se configurarán con el hardware del local.')"><span style="font-size:28px">🖨</span><span class="name">Impresoras</span></button>
+<button class="row" onclick="alert('Pantalla para clientes: pendiente de hardware.')"><span style="font-size:28px">▭</span><span class="name">Pantalla para clientes</span></button>
+<button class="row" onclick="editTax()"><span style="font-size:28px">%</span><span class="name">Impuestos</span><span class="muted">${db.settings.tax||0}%</span></button>
+<button class="row" onclick="editGeneral()"><span style="font-size:28px">⚙</span><span class="name">General</span></button>
+<div class="section"><p style="font-size:19px;line-height:1.45">Más opciones de configuración disponibles en el Back Office</p><p style="text-align:right"><button class="save green" onclick="go('backoffice')">IR AL BACK OFFICE</button>&nbsp;&nbsp;<button class="save green" onclick="go('ventas')">DE ACUERDO</button></p></div>
+<div class="form"><p class="muted" style="text-align:center">Usuario de pruebas · ${esc(employee.name)}</p><button class="outlinebtn" onclick="changePin()">CAMBIAR PIN</button><button class="outlinebtn" onclick="logout()">CERRAR SESIÓN</button></div>`}
+function editTax(){const t=parseFloat(prompt('Impuesto % (informativo en esta versión)',db.settings.tax||0));if(!isNaN(t)){db.settings.tax=t;save();configuracion()}}
+function editGeneral(){const b=prompt('Nombre del negocio',db.settings.business);if(b)db.settings.business=b;const t=prompt('Nombre del TPV',db.settings.tpv);if(t)db.settings.tpv=t;save();configuracion()}
+function changePin(){const cur=prompt('PIN actual de '+employee.name);if(cur!==employee.pin)return alert('PIN incorrecto');const n=prompt('Nuevo PIN (4-8 dígitos)');if(!/^\d{4,8}$/.test(n||''))return alert('PIN no válido');employee.pin=n;save();alert('PIN actualizado')}
+function logout(){const n=prompt('Entrar como:\n'+db.employees.map((e,i)=>(i+1)+'. '+e.name).join('\n'));const e=db.employees[+n-1];if(!e)return;const pin=prompt('PIN de '+e.name);if(pin===e.pin){employee=e;go('ventas')}else alert('PIN incorrecto')}
+function turno(){const s=db.shift;const sales=s?db.sales.filter(x=>new Date(x.date)>=new Date(s.opened)&&!x.refunded):[];const cash=sales.reduce((a,x)=>a+(x.payments||[]).filter(p=>p.method==='Efectivo').reduce((b,p)=>b+p.amount,0),0);
+$('app').innerHTML=`${top('Turno')}<div class="cards"><div class="card">Estado<b>${s?'Abierto':'Cerrado'}</b></div><div class="card">Ventas del turno<b>${sales.length}</b></div><div class="card">Efectivo esperado<b>${money((s?.opening||0)+cash)}</b></div></div>
+<div class="form">${s?`<p class="hint">Abierto: ${new Date(s.opened).toLocaleString()} · Fondo inicial ${money(s.opening)}</p><button class="greenbtn" onclick="closeShift()">CERRAR TURNO</button>`:`<div class="field"><label>Fondo inicial</label><input id="opening" type="number" step="0.01" value="0"></div><button class="greenbtn" onclick="openShift()">ABRIR TURNO</button>`}
+${db.shifts.length?'<h3>Turnos cerrados</h3>'+db.shifts.slice(-5).reverse().map(x=>`<div class="kv"><span>${new Date(x.closed).toLocaleString()}</span><span>${x.sales} ventas · ${money(x.total)}</span></div>`).join(''):''}</div>`}
+function openShift(){db.shift={opened:new Date().toISOString(),opening:parseFloat($('opening').value)||0,employee:employee.name};save();turno()}
+function closeShift(){const sales=db.sales.filter(x=>new Date(x.date)>=new Date(db.shift.opened)&&!x.refunded);db.shifts.push({...db.shift,closed:new Date().toISOString(),sales:sales.length,total:sales.reduce((a,x)=>a+x.total,0)});db.shift=null;save();turno()}
+function clientes(){$('app').innerHTML=`${backTop('Clientes','','backoffice')}${customerRows(db.customers)||'<div class="empty">Sin clientes</div>'}<div class="form"><button class="greenbtn" onclick="newCustomer()">+ AÑADIR CLIENTE</button></div>`}
+function empleados(){$('app').innerHTML=`${backTop('Empleados','','backoffice')}${db.employees.map(e=>`<div class="row"><span class="swatch" style="background:#43a047">👤</span><span class="name">${esc(e.name)}<div class="sub">${esc(e.role||'')}</div></span></div>`).join('')}<div class="form"><button class="greenbtn" onclick="addEmployee()">+ AÑADIR EMPLEADO</button></div>`}
+function addEmployee(){const name=prompt('Nombre');if(!name)return;const pin=prompt('PIN (4-8 dígitos)','1234');if(!/^\d{4,8}$/.test(pin||''))return alert('PIN no válido');db.employees.push({id:uid(),name,pin,role:prompt('Rol','Cajero')||'Cajero'});save();empleados()}
+function backoffice(){const valid=db.sales.filter(s=>!s.refunded),today=valid.filter(s=>new Date(s.date).toDateString()===new Date().toDateString());
+const tot=valid.reduce((a,s)=>a+s.total,0),pro=valid.reduce((a,s)=>a+(s.profit||0),0);
+$('app').innerHTML=`${top('Back office')}<div class="cards">
+<div class="card">Ventas de hoy<b>${money(today.reduce((a,s)=>a+s.total,0))}</b><span class="muted">${today.length} recibo(s)</span></div>
+<div class="card">Ventas totales<b>${money(tot)}</b><span class="muted">${valid.length} recibo(s)</span></div>
+<div class="card">Ganancia estimada<b>${money(pro)}</b></div><div class="card">Artículos<b>${db.products.length}</b><span class="muted">${db.categories.length} categoría(s)</span></div></div>
+<button class="row" onclick="go('recibos')"><span>🧾</span><span class="name">Recibos</span></button>
+<button class="row" onclick="go('clientes')"><span>👤</span><span class="name">Clientes</span><span class="muted">${db.customers.length}</span></button>
+<button class="row" onclick="go('empleados')"><span>👥</span><span class="name">Empleados</span><span class="muted">${db.employees.length}</span></button>
+<button class="row" onclick="go('articulos')"><span>☰</span><span class="name">Artículos e inventario</span></button>
+<div class="section"><h3>Datos y Excel</h3><p class="hint">Entorno de pruebas local. Al final: registro por correo y base de datos en la nube. Ahora nada se envía fuera del dispositivo.</p>
+<button class="greenbtn" onclick="exportExcel()">⬇ EXPORTAR A EXCEL (.xls)</button>
+<button class="outlinebtn" onclick="exportCSV()">⬇ PRODUCTOS CSV</button>
+<button class="outlinebtn" onclick="backup()">⬇ RESPALDO JSON</button>
+<label class="outlinebtn" style="display:block;text-align:center">⬆ RESTAURAR JSON<input type="file" accept=".json,application/json" style="display:none" onchange="restoreJSON(event)"></label>
+<label class="outlinebtn" style="display:block;text-align:center">⬆ IMPORTAR PRODUCTOS CSV<input type="file" accept=".csv,text/csv" style="display:none" onchange="importCSV(event)"></label></div>`}
+function apps(){$('app').innerHTML=`${top('Apps')}<div class="empty">Apps e integraciones se añadirán en una fase posterior.</div>`}
+function soporte(){$('app').innerHTML=`${top('Soporte')}<div class="form"><p style="font-size:19px;line-height:1.5">Ohana TPV · entorno de pruebas local.<br>Los datos viven en este navegador. Exporta Excel/JSON desde Back office como respaldo.</p><button class="greenbtn" onclick="go('backoffice')">IR AL BACK OFFICE</button></div>`}
+function dl(name,content,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function sheet(name,rows){return `<Worksheet ss:Name="${name}"><Table>${rows.map(r=>'<Row>'+r.map(c=>`<Cell><Data ss:Type="${typeof c==='number'?'Number':'String'}">${esc(c)}</Data></Cell>`).join('')+'</Row>').join('')}</Table></Worksheet>`}
-function exportExcel(){const tot=db.sales.reduce((a,s)=>a+s.total,0),pro=db.sales.reduce((a,s)=>a+s.profit,0);
+function exportExcel(){const valid=db.sales.filter(s=>!s.refunded),tot=valid.reduce((a,s)=>a+s.total,0),pro=valid.reduce((a,s)=>a+(s.profit||0),0);
 const xml=`<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">`+
-sheet('Resumen',[['Métrica','Valor'],['Ingresos',tot],['Ganancia',pro],['Ventas',db.sales.length],['Productos',db.products.length],['Exportado',new Date().toISOString()]])+
-sheet('Productos',[['Nombre','SKU','CodigoBarras','Categoria','Precio','Costo','Existencias'],...db.products.map(p=>[p.name,p.sku,p.barcode,p.category,+p.price,+p.cost,+p.stock])])+
-sheet('Ventas',[['Folio','Fecha','Empleado','Pago','Total','Ganancia'],...db.sales.map(s=>[s.folio,s.date,s.employee,s.payment,s.total,s.profit])])+
-sheet('DetalleVentas',[['Folio','Fecha','Producto','Cantidad','Precio','Costo','Importe'],...db.sales.flatMap(s=>s.items.map(i=>[s.folio,s.date,i.name,i.qty,i.price,i.cost,i.price*i.qty]))])+
-sheet('Clientes',[['Nombre','Telefono','Correo'],...db.customers.map(c=>[c.name,c.phone,c.email])])+
-sheet('Empleados',[['Nombre','Rol'],...db.employees.map(e=>[e.name,e.role])])+'</Workbook>';
-dl('ohana-tpv-'+new Date().toISOString().slice(0,10)+'.xls',xml,'application/vnd.ms-excel')}
-function exportCSV(){dl('productos.csv','nombre,sku,codigo_barras,categoria,precio,costo,existencias\n'+db.products.map(p=>[p.name,p.sku,p.barcode,p.category,p.price,p.cost,p.stock].join(',')).join('\n'),'text/csv')}
+sheet('Resumen',[['Ventas',valid.length],['Total',tot],['Ganancia',pro]])+
+sheet('Productos',[['nombre','sku','codigo_barras','categoria','precio','costo','existencias'],...db.products.map(p=>[p.name,p.ref,p.barcode,p.category,p.price,p.cost,p.stock])])+
+sheet('Ventas',[['folio','fecha','empleado','cliente','pago','total','ganancia','reembolsado'],...db.sales.map(s=>[folio(s),s.date,s.employee,s.customer?.name||'',s.payment,s.total,s.profit||0,s.refunded?'sí':'no'])])+
+sheet('DetalleVentas',[['folio','articulo','cantidad','precio','importe'],...db.sales.flatMap(s=>s.items.map(i=>[folio(s),i.name,i.qty,i.price,i.price*i.qty]))])+
+sheet('Clientes',[['nombre','telefono','correo'],...db.customers.map(c=>[c.name,c.phone,c.email])])+
+sheet('Empleados',[['nombre','rol'],...db.employees.map(e=>[e.name,e.role])])+'</Workbook>';
+dl('ohana-tpv.xlsx.xls',xml,'application/vnd.ms-excel')}
+function exportCSV(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';dl('productos.csv','nombre,sku,codigo_barras,categoria,precio,costo,existencias\n'+db.products.map(p=>[p.name,p.ref,p.barcode,p.category,p.price,p.cost,p.stock].map(q).join(',')).join('\n'),'text/csv')}
 function backup(){dl('ohana-tpv-respaldo.json',JSON.stringify(db,null,2),'application/json')}
-function importCSV(ev){const f=ev.target.files[0];f.text().then(t=>{const lines=t.trim().split(/\r?\n/).slice(1);let n=0;
-lines.forEach(l=>{const c=l.split(',');if(c[0]){db.products.push({id:Date.now()+n,name:c[0],sku:c[1]||'',barcode:c[2]||'',category:c[3]||'',price:+c[4]||0,cost:+c[5]||0,stock:+c[6]||0});n++}});
-save();alert(n+' productos importados');go('inventario')})}
+function restoreJSON(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{try{const data=JSON.parse(t);if(!data.products||!data.sales)throw 0;if(!confirm('Restaurar sustituirá los datos actuales. ¿Continuar?'))return;db=data;employee=db.employees[0];cart=[];save();alert('Respaldo restaurado');go('backoffice')}catch(e){alert('Archivo JSON no válido')}})}
+function importCSV(ev){const f=ev.target.files[0];if(!f)return;f.text().then(t=>{const lines=t.trim().split(/\r?\n/).slice(1);let n=0;lines.forEach(line=>{const c=line.split(',').map(x=>x.replace(/^"|"$/g,''));if(c[0]){db.products.push({id:uid(),name:c[0],ref:c[1]||'',barcode:c[2]||'',category:c[3]||'General',price:+c[4]||0,cost:+c[5]||0,stock:+c[6]||0,track:true,soldBy:'unidad',color:'#666666',shape:'square',fav:false});if(c[3]&&!db.categories.includes(c[3]))db.categories.push(c[3]);n++}});save();alert(n+' producto(s) importado(s)');backoffice()})}
 render();
 </script></body></html>
